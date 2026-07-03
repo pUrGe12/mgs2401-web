@@ -1,0 +1,17 @@
+# Render Blueprint. Push this repo, then New → Blueprint and point it here.
+services:
+  - type: web
+    name: mgs2401-web
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter          # 512 MB RAM. Bump to "standard" (2 GB) if it OOMs.
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: MGS2401_RUNFOR
+        value: "0.5"
+      - key: MGS2401_TIMEOUT
+        value: "90"
+      # Uncomment to allow a Vercel-hosted frontend to call /analyze:
+      # - key: CORS_ORIGINS
+      #   value: https://your-frontend.vercel.app

@@ -1,0 +1,6 @@
+Flask>=2.0
+gunicorn>=21.0
+flask-cors>=4.0
+# The ELF header is parsed by hand (no pyelftools). The emulator, the .cs
+# models and the .repl are referenced by path — see mgs2401_runner.py and the
+# Dockerfile (RENODE_BIN / MGS2401_CPUS_DIR env vars).

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MGS2401 Firmware Coverage</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main>
+    <header class="head">
+      <h1>MGS2401 firmware coverage</h1>
+      <p class="sub">Upload a RISC-V firmware ELF. It boots on the Mindgrove MGS2401
+        and reports the console output plus exactly which peripherals
+        are <span class="dot modeled"></span>modeled and which are
+        <span class="dot stubbed"></span>stubbed.</p>
+    </header>
+
+    <form id="form">
+      <label id="drop" for="file" class="drop">
+        <input type="file" id="file" name="firmware" accept=".elf,application/octet-stream" hidden />
+        <div class="drop-inner">
+          <div class="drop-title" id="dropTitle">Drop a firmware .elf here</div>
+          <div class="drop-hint" id="dropHint">or click to browse</div>
+        </div>
+      </label>
+      <button id="run" type="submit" disabled>Boot &amp; analyze</button>
+    </form>
+
+    <section id="status" class="status" hidden></section>
+    <section id="results" hidden></section>
+
+    <footer class="foot">
+      Runs a bounded emulation of the MGS2401 SoC.
+      Modeled: <code>UART</code>, <code>SPI</code>, <code>I2C</code>, interrupt fabric, memory.
+      Everything else is a non-faulting stub.
+    </footer>
+  </main>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,169 @@
+// Mindgrove MGS2401 "Secure IoT" — Shakti C-Class 64-bit RISC-V SoC
+// =====================================================================
+// CPU: 1x Shakti C-Class, RV64IMAFDC (== RV64GC), 6-stage in-order, Sv39 MMU,
+//      4 PMP entries, 16k I$/16k D$, 700 MHz.  Single hart (hartId 0).
+//
+// Generated with the docs/06 + docs/07 method. Provenance re-audited 2026-07 - see
+// docs/15-mgs2401-provenance-and-corrections.md. Tags below:
+//   DS  = MGS2401 datasheet (April 2026), Table 2 (memory map) + ch.6 (modules) -> bases/sizes
+//   SVD = nuttx secure_iot_reg.h IRQn enum (SVDConv-generated, 2026-04) cross-checked vs the
+//         Zephyr DTS (2026-06) -> AUTHORITATIVE PLIC source numbers + register maps
+//   Note: the earlier FreeRTOS platform.h PLIC numbers were STALE and have been replaced below.
+//
+// Status: the CPU + interrupt fabric (CLINT/PLIC) + memories use real Renode
+// models and are silicon-accurate. No Renode model exists for any Shakti
+// peripheral, so every peripheral register block is `sysbus Tag`-ged
+// (doc 06 §6.3): the region is labelled (its PLIC source # is in the label) and
+// non-faulting, ready to be swapped for a C# model (doc 03). The Tag label is
+// what shows up in the access log, so you can see exactly what firmware touches.
+//
+// ---------------------------------------------------------------------
+// Core + interrupt fabric (real models, silicon-accurate)
+// ---------------------------------------------------------------------
+
+cpu: CPU.RiscV64 @ sysbus
+    cpuType: "rv64gc_zicsr_zifencei"                          // DS: RV64IMAFDC == RV64GC
+    hartId: 0                                                 // DTS: single hart, cpu@0
+    privilegedArchitecture: PrivilegedArchitecture.Priv1_10   // DS: M/S/U + Sv39 (Priv1_11 also valid)
+    timeProvider: clint
+
+clint: IRQControllers.CoreLevelInterruptor @ sysbus 0x02000000   // DS/DTS; "sifive,clint0" layout
+    // mtime tick rate. DTS timebase-frequency = 10 MHz (FPGA bring-up tree);
+    // silicon Zephyr config implies 156250. CONFIRM against your firmware's dts.
+    frequency: 10000000
+    [0, 1] -> cpu@[3, 7]                                      // DTS: msip->M-soft(3), mtime->M-timer(7)
+
+plic: IRQControllers.PlatformLevelInterruptController @ sysbus 0x0C000000   // DS/DTS; max-priority 7 (3-bit)
+    // Confirmed 81: the April-2026 SVD (secure_iot_reg.h IRQn enum runs GPIO0..GPIOP12 = 1..81),
+    // the Zephyr DTS (riscv,ndev=81) and the datasheet ("81 sources") all agree. The old "58"
+    // (nuttx irq.h, Aug-2025) and "63" (manual V1.3) are stale. See doc 15.
+    numberOfSources: 81
+    numberOfContexts: 2                                       // hart0 M-mode (ctx0) + S-mode (ctx1)
+    prioritiesEnabled: true
+    0 -> cpu@11                                               // DTS: ctx0 -> M-external (<&CPU0_intc 11>)
+    1 -> cpu@9                                                // DTS: ctx1 -> S-external (<&CPU0_intc 9>)
+
+// ---------------------------------------------------------------------
+// Memories (real models)  -- DS Table 2
+// ---------------------------------------------------------------------
+
+bootrom: Memory.MappedMemory @ sysbus 0x00001000             // Boot Space (secure boot-ROM), 8 KB
+    size: 0x2000
+
+ocsram: Memory.MappedMemory @ sysbus 0x80000000             // 128 KB on-chip SRAM (DS "Memory Space")
+    size: 0x20000
+
+// FPGA / dev board populates 256 MB DDR at this base instead. If your firmware is
+// linked for the dev board, replace ocsram above with size: 0x10000000.
+
+xip0: Memory.MappedMemory @ sysbus 0x90000000               // QSPI0 XIP flash window, 512 MB
+    size: 0x20000000
+
+xip1: Memory.MappedMemory @ sysbus 0xB0000000               // QSPI1 XIP flash window, 512 MB
+    size: 0x20000000
+
+// ---------------------------------------------------------------------
+// Modeled peripherals (real C# behavioral models)
+// ---------------------------------------------------------------------
+
+uart0: UART.Shakti_UART @ sysbus 0x00011300                 // DS: UART0 console; PLIC src 53 (SVD/DTS)
+    frequency: 50000000                                     // BaudRate is cosmetic in Renode; periph-clock example value
+    IRQ -> plic@53
+
+uart1: UART.Shakti_UART @ sysbus 0x00011400                 // DS: UART1; PLIC src 54
+    frequency: 50000000
+    IRQ -> plic@54
+
+uart2: UART.Shakti_UART @ sysbus 0x00011500                 // DS: UART2; PLIC src 55
+    frequency: 50000000
+    IRQ -> plic@55
+
+// UART3/UART4 ARE real: the April-2026 datasheet says "5 UART interfaces (UART0-UART4)" and the
+// Zephyr DTS defines serial@11600/11700. The old "not usable" note came from a stale datasheet.
+// PLIC src 56/57 from the SVD IRQn enum. Modeled as instances (same model as uart0-2); revert to
+// Tags if you want to mirror Zephyr, which only enables uart0-2. See doc 15 §10.
+uart3: UART.Shakti_UART @ sysbus 0x00011600                 // DS: UART3; PLIC src 56
+    frequency: 50000000
+    IRQ -> plic@56
+
+uart4: UART.Shakti_UART @ sysbus 0x00011700                 // DS: UART4; PLIC src 57
+    frequency: 50000000
+    IRQ -> plic@57
+
+// SPI0-3 (real models): Mindgrove SSPI. Register map from spi_shakti.h (SSPI block), PLIC 62-65.
+// Attach an ISPIPeripheral (e.g. a flash model) to a node to give it a device to talk to.
+spi0: SPI.Shakti_SPI @ sysbus 0x00020000                    // PLIC src 62
+    IRQ -> plic@62
+
+spi1: SPI.Shakti_SPI @ sysbus 0x00020100                    // PLIC src 63
+    IRQ -> plic@63
+
+spi2: SPI.Shakti_SPI @ sysbus 0x00020200                    // PLIC src 64
+    IRQ -> plic@64
+
+spi3: SPI.Shakti_SPI @ sysbus 0x00020300                    // PLIC src 65
+    IRQ -> plic@65
+
+// I2C0/1 (real models): Mindgrove PCF8584-style. Register map from the V1.3 manual (I2C section)
+// + i2c_secure_iot.c, PLIC 51/52. Register an II2CPeripheral at its 7-bit address to attach a slave.
+i2c0: I2C.Shakti_I2C @ sysbus 0x00044000                    // PLIC src 51
+    IRQ -> plic@51
+
+i2c1: I2C.Shakti_I2C @ sysbus 0x00044100                    // PLIC src 52
+    IRQ -> plic@52
+
+// ---------------------------------------------------------------------
+// Unmodeled Shakti peripherals -> Tagged (doc 06 §6.3).
+// Each label carries the peripheral name and its PLIC source number (PH).
+// Replace any of these with a C# model (doc 03) to get real behaviour;
+// the UART is the first one to model for console output.
+// How do I get the real models tho? What does it take to model it?
+// ---------------------------------------------------------------------
+
+sysbus:
+    init:
+        // PLIC source numbers below are the authoritative April-2026 map (nuttx secure_iot_reg.h
+        // IRQn enum, cross-checked vs the Zephyr DTS). They REPLACE the stale FreeRTOS platform.h
+        // numbers used previously. Full table + rationale: doc 15 sections 5-6.
+        Tag <0x00000010 0x00000010> "DebugModule"
+        Tag <0x00009000 0x00007000> "TRNG (regs @ +0x600)"
+        Tag <0x00100000 0x00008000> "PLL"
+        // UART0..4 @ 0x11300..0x11700 are now real models (uart0..4: UART.Shakti_UART above), PLIC 53..57
+        // SPI0..3  @ 0x20000..0x20300 are now real models (spi0..3: SPI.Shakti_SPI above), PLIC 62..65
+        Tag <0x00030000 0x00000100> "PWM0  PLIC:33"
+        Tag <0x00030100 0x00000100> "PWM1  PLIC:34"
+        Tag <0x00030200 0x00000100> "PWM2  PLIC:35"
+        Tag <0x00030300 0x00000100> "PWM3  PLIC:36"
+        Tag <0x00030400 0x00000100> "PWM4  PLIC:37"
+        Tag <0x00030500 0x00000100> "PWM5  PLIC:38"
+        Tag <0x00030600 0x00000100> "PWM6  PLIC:39"
+        Tag <0x00030700 0x00000100> "PWM7  PLIC:40"
+        Tag <0x00030800 0x00000100> "PWM8  PLIC:41"
+        Tag <0x00030900 0x00000100> "PWM9  PLIC:42"
+        Tag <0x00030A00 0x00000100> "PWM10  PLIC:43"
+        Tag <0x00030B00 0x00000100> "PWM11  PLIC:44"
+        Tag <0x00030C00 0x00000100> "PWM12  PLIC:45"
+        Tag <0x00030D00 0x00000100> "PWM13  PLIC:46"
+        Tag <0x00032000 0x00000100> "ADC  PLIC:66"
+        Tag <0x00033000 0x00000100> "OTP Memory"
+        // QSPI register base RESOLVED (was tagged here at 0x40000/0x40100): the Mindgrove zephyr
+        // qspi-flash branch DTS defines qspi@60200 (mindgrove,qspi-flash) + qspi@60300
+        // (mindgrove,qspi-psram), matching nuttx QUADSPI0_BASE 0x60200 / QUADSPI1_BASE 0x60300.
+        // The QSPI tags now live next to I-Trace below (0x60200/0x60300). See doc 15 sec 7.
+        Tag <0x00040200 0x00000100> "GPIO 0..31  PLIC:1..32"
+        Tag <0x00040300 0x00000100> "GPIO 32..44 (pinmux bank)  PLIC:69..81"
+        Tag <0x00040400 0x00000100> "Pinmux (pad mux)"
+        Tag <0x00040500 0x00000020> "WDTimer"
+        // I2C0/1 @ 0x44000/0x44100 are now real models (i2c0/i2c1: I2C.Shakti_I2C above), PLIC 51/52
+        Tag <0x00044200 0x00000020> "GPTimer0  PLIC:47"
+        Tag <0x00044220 0x00000020> "GPTimer1  PLIC:48"
+        Tag <0x00044240 0x00000020> "GPTimer2  PLIC:49"
+        Tag <0x00044260 0x00000020> "GPTimer3  PLIC:50"
+        Tag <0x00060000 0x00000100> "I-Trace encoder  PLIC:67"
+        Tag <0x00060100 0x00000100> "I-Trace RAM"
+        Tag <0x00060200 0x00000100> "QSPI0 flash regs  PLIC:58/59"    // qspi-flash branch DTS: qspi@60200 mindgrove,qspi-flash
+        Tag <0x00060300 0x00000100> "QSPI1 psram regs  PLIC:60/61"    // qspi-flash branch DTS: qspi@60300 mindgrove,qspi-psram
+        Tag <0x03000000 0x00000100> "SHA-256"
+        Tag <0x04000000 0x00000100> "AES"
+        Tag <0x05000000 0x00000100> "RSA-2048"
+        Tag <0x07000000 0x00000200> "DMA 8-ch  PLIC:68"
