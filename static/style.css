@@ -240,3 +240,17 @@ code {
   border-radius: 5px;
 }
 .foot code { background: #f3f4f6; }
+
+.sample { margin: 14px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+.sample-btn {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.sample-btn:hover { border-color: #b9bfc7; background: var(--panel); }
